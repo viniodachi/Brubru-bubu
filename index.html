@@ -8,7 +8,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#0b0508;color:#ffe3ec;font-family:Georgia,serif}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 div{position:fixed;left:0;right:0;text-align:center;padding:0 20px;pointer-events:none}
-#msg{bottom:calc(32px + env(safe-area-inset-bottom,0px));font-size:18px;font-style:italic;opacity:0;transition:opacity 2s}
+#msg{text-shadow:0 0 6px #0b0508,0 0 12px #0b0508,0 0 18px #0b0508;bottom:calc(32px + env(safe-area-inset-bottom,0px));font-size:18px;font-style:italic;opacity:0;transition:opacity 2s}
 </style>
 </head>
 <body>
@@ -101,7 +101,7 @@ for (let q = 0; q < 7; q++) {
   x.font = "900 54px Arial";
   x.fillText("EU TE AMO", 220, 140, 430);
   const d = x.getImageData(0, 0, 440, 160).data;
-  for (let j = 2; j < 160; j += 5) {
+  for (let j = 2; j < 160; j += 4) {
     let ini = -1;
     for (let i = 0; i <= 440; i++) {
       const cheio = i < 440 && d[(j * 440 + i) * 4 + 3] > 128;
@@ -116,16 +116,16 @@ for (let q = 0; q < 7; q++) {
   }
 })();
 // pétalas de frases caindo
-for (let i = 0; i < 40; i++)
-  L.push({tipo: "solta", h: 7, s: rosa[3 + i % 5], o: R() * 1200, x: R() * 400 - 200, y: R() * 600, z: R() * 300 - 150, v: 14 + R() * 22, id: i});
-const c = document.getElementById("c"), g = c.getContext("2d");
+for (let i = 0; i < 170; i++)
+  L.push({tipo: "solta", h: 7, s: rosa[3 + i % 5], o: R() * 1200, x: R() * 900 - 450, y: R() * 600, z: R() * 800 - 400, v: 14 + R() * 22, id: i});
+const c = document.getElementById("c"), gl = c.getContext("webgl", {alpha: true, antialias: true});
 let W, H, rotY = 0, rotX = -.48, zoom = 1, mx = 0, my = 0, inicio = null, mexeu = false;
 const dedos = new Map();
 function medir() {
-  const d = Math.min(devicePixelRatio, 2);
+  const d = Math.min(devicePixelRatio, 3);
   W = innerWidth; H = innerHeight;
   c.width = W * d; c.height = H * d;
-  g.setTransform(d, 0, 0, d, 0, 0);
+  gl.viewport(0, 0, c.width, c.height);
 }
 addEventListener("resize", medir);
 medir();
@@ -152,6 +152,14 @@ c.ondblclick = () => { rotY = 0; rotX = -.48; zoom = 1; mx = my = 0; mexeu = fal
 
 function mover([x, y, z], tipo, id, seg) {
   const vento = Math.sin(seg * 1.1) * 9 * Math.max(0, (280 - y) / 280);
+  if (tipo === "giro") {
+    const a = seg * id, ca = Math.cos(a), sa = Math.sin(a);
+    return [x * ca - z * sa, y + Math.sin(seg * 1.5 + id * 9) * 5, x * sa + z * ca];
+  }
+  if (tipo === "sobe") {
+    const c = Math.cos(seg + id.v), bate = 1 + .12 * Math.sin(seg * 5 + id.v);
+    return [id.x + x * c * bate, 330 - (id.y + seg * id.v) % 700 + y * bate, id.z + x * Math.sin(seg + id.v) * bate];
+  }
   if (tipo === "titulo")
     return [x, y + Math.sin(seg * 2 + x * .03) * 4, z + Math.sin(seg * 1.6 + x * .025) * 12];
   if (tipo === "petala") {
@@ -162,12 +170,69 @@ function mover([x, y, z], tipo, id, seg) {
     return [x + vento, y + Math.sin(seg * 2.2 + id) * Math.abs(x) * .09, z];
   return [x + vento, y, z];
 }
+// chão: anéis de frases girando
+for (let i = 0; i < 8; i++) {
+  const r = 70 + i * 48;
+  linha(s => [Math.cos(s * 6.2832) * r, 285 + i * 3, Math.sin(s * 6.2832) * r], Math.ceil(r / 6), 9, i % 2 ? rosa[2 + i % 4] : verde[i % 3], "giro", (i % 2 ? -1 : 1) * (.25 - i * .022));
+}
+// órbitas ao redor da rosa
+[[215, 40, .45, 1], [260, -60, -.3, 3], [300, 130, .22, 5]].forEach(([r, y, vel, cor]) =>
+  linha(s => [Math.cos(s * 6.2832) * r, y + Math.sin(s * 12.566) * 22, Math.sin(s * 6.2832) * r], 44, 8, rosa[cor + 1], "giro", vel));
+// corações de frases subindo
+for (let i = 0; i < 14; i++) {
+  const a = R() * 6.2832, r = 190 + R() * 230, tam = .8 + R() * .9;
+  const forma = s => {
+    const q = s * 6.2832;
+    return [16 * Math.sin(q) ** 3 * tam, -(13 * Math.cos(q) - 5 * Math.cos(2 * q) - 2 * Math.cos(3 * q) - Math.cos(4 * q)) * tam, 0];
+  };
+  linha(forma, 14, 6, rosa[3 + i % 5], "sobe", {x: Math.cos(a) * r, z: Math.sin(a) * r, y: R() * 700, v: 25 + R() * 35});
+}
+
+// todas as linhas vão para uma textura só e a placa de vídeo desenha de uma vez
+const atlas = document.createElement("canvas"), ax = atlas.getContext("2d");
+atlas.width = 2048; atlas.height = 1024;
+const faixas = [...rosa, ...verde, ...nome], faixa = new Map();
+faixas.forEach((f, i) => { ax.drawImage(f, 0, i * 48 + 4); faixa.set(f, i * 48 + 4); });
+ax.fillStyle = "#0b0508"; ax.fillRect(0, 960, 64, 64);
+function shader(tipo, codigo) {
+  const s = gl.createShader(tipo);
+  gl.shaderSource(s, codigo); gl.compileShader(s);
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, "attribute vec2 p,u;attribute float a;uniform vec2 t;varying vec2 v;varying float o;void main(){v=u/vec2(2048.,1024.);o=a;gl_Position=vec4(p.x/t.x*2.-1.,1.-p.y/t.y*2.,0.,1.);}"));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, "precision mediump float;uniform sampler2D s;varying vec2 v;varying float o;void main(){gl_FragColor=texture2D(s,v,-.5)*o;}"));
+gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+gl.generateMipmap(gl.TEXTURE_2D);
+const nitidez = gl.getExtension("EXT_texture_filter_anisotropic") || gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+if (nitidez) gl.texParameterf(gl.TEXTURE_2D, nitidez.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+[["p", 2, 0], ["u", 2, 8], ["a", 1, 16]].forEach(([n, tam, ini]) => {
+  const i = gl.getAttribLocation(prog, n);
+  gl.enableVertexAttribArray(i);
+  gl.vertexAttribPointer(i, tam, gl.FLOAT, false, 20, ini);
+});
+const tela = gl.getUniformLocation(prog, "t");
+gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+const V = new Float32Array(L.length * 30);
+let n = 0;
+function quad(p, uv, alfa) {
+  for (const i of [0, 1, 2, 0, 2, 3]) {
+    V[n++] = p[i][0]; V[n++] = p[i][1]; V[n++] = uv[i][0]; V[n++] = uv[i][1]; V[n++] = alfa;
+  }
+}
+const liso = [[32, 992], [32, 992], [32, 992], [32, 992]];
+
 function quadro(t) {
   inicio ??= t;
   const seg = t / 1000, k = Math.min((t - inicio) / 3500, 1), e = 1 - (1 - k) ** 3;
   const ry = rotY + (mexeu ? 0 : Math.sin(seg * .45) * .35);
   const cg = Math.cos(ry), sg = Math.sin(ry), ci = Math.cos(rotX), si = Math.sin(rotX);
-  const esc = Math.min(W / 400, H / 720) * zoom, d = Math.min(devicePixelRatio, 2);
+  const esc = Math.min(W / 400, H / 720) * zoom, d = Math.min(devicePixelRatio, 3);
   const proj = ([x, y, z]) => {
     const x1 = x * cg - z * sg, z1 = x * sg + z * cg;
     const y1 = y * ci + z1 * si, z2 = z1 * ci - y * si;
@@ -195,29 +260,25 @@ function quadro(t) {
     l.prof = l.A[3] + l.B[3];
   }
   L.sort((a, b) => b.prof - a.prof);
-  g.setTransform(d, 0, 0, d, 0, 0);
-  g.clearRect(0, 0, W, H);
+  n = 0;
   for (const l of L) {
-    if (l.q) {
-      g.setTransform(d, 0, 0, d, 0, 0);
-      g.globalAlpha = .5 * e;
-      g.fillStyle = "#0b0508";
-      g.beginPath();
-      l.Q.forEach(n => g.lineTo(n[0], n[1]));
-      g.fill();
-      continue;
-    }
+    if (l.q) { quad(l.Q, liso, .5 * e); continue; }
     let A = l.A, B = l.B;
     if (B[0] < A[0]) [A, B] = [B, A];
     const dx = B[0] - A[0], dy = B[1] - A[1], comp = Math.hypot(dx, dy);
     const alt = l.h * (A[2] + B[2]) / 2;
+    if (Math.max(A[0], B[0]) < 0 || A[0] > W || Math.max(A[1], B[1]) < -alt || Math.min(A[1], B[1]) > H + alt) continue;
     if (comp < 1 || alt < .5) continue;
     const corta = Math.min(800, comp / alt * 40);
-    const o = (l.o + seg * 30) % (2048 - 800);
-    g.globalAlpha = l.tipo === "petala" ? Math.max(.8, Math.min(1, 1 - l.prof / 900)) : 1;
-    g.setTransform(d * dx / comp, d * dy / comp, -d * dy / comp, d * dx / comp, d * A[0], d * A[1]);
-    g.drawImage(l.s, o, 0, corta, 40, 0, -alt / 2, comp, alt);
+    const o = (l.o + seg * 30) % (2048 - 800), y = faixa.get(l.s);
+    const alfa = l.tipo === "petala" ? Math.max(.8, Math.min(1, 1 - l.prof / 900)) : 1;
+    const nx = -dy / comp * alt / 2, ny = dx / comp * alt / 2;
+    quad([[A[0] - nx, A[1] - ny], [B[0] - nx, B[1] - ny], [B[0] + nx, B[1] + ny], [A[0] + nx, A[1] + ny]],
+      [[o, y], [o + corta, y], [o + corta, y + 40], [o, y + 40]], alfa);
   }
+  gl.uniform2f(tela, W, H);
+  gl.bufferData(gl.ARRAY_BUFFER, V.subarray(0, n), gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLES, 0, n / 5);
   requestAnimationFrame(quadro);
 }
 requestAnimationFrame(quadro);
